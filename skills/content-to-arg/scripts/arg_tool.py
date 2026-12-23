@@ -84,6 +84,10 @@ VAGUE_SOURCES: frozenset[str] = frozenset(
     }
 )
 VERIFY_MARKERS: tuple[str, ...] = ("[doğrulanacak]", "[dogrulanacak]", "[verify]", "todo", "tbd", "???")
+VERIFY_MARKER_RE = re.compile(
+    r"\[doğrulanacak\]|\[dogrulanacak\]|\[verify\]|\btodo\b|\btbd\b|\?\?\?",
+    re.IGNORECASE | re.UNICODE,
+)
 UNIVERSAL_RE = re.compile(
     r"\b(all|every|always|never|none|everyone|nobody|impossible|"
     r"tamamı|tamami|herkes|hiç\s*kimse|hic\s*kimse|hiçbir|hicbir|asla|"
@@ -373,7 +377,7 @@ def _detect_fallacies(data: dict) -> list[FallacyFinding]:
                         "Replace with specific study/author/year, dataset, log ID, or mark 'assumption' until verified.",
                     )
                 )
-            elif any(mk in src_low for mk in VERIFY_MARKERS):
+            elif VERIFY_MARKER_RE.search(src_low):
                 findings.append(
                     FallacyFinding(
                         "LOW",
@@ -403,7 +407,7 @@ def _detect_fallacies(data: dict) -> list[FallacyFinding]:
                 (prem.confidence is not None and prem.confidence < 0.90)
                 or not src
                 or src_low in VAGUE_SOURCES
-                or any(mk in src_low for mk in VERIFY_MARKERS)
+                or bool(VERIFY_MARKER_RE.search(src_low))
             )
             if weak_backing:
                 findings.append(
