@@ -1304,8 +1304,19 @@ class Checker:
 
             if isinstance(just, JustDirect):
                 if expected_claim is None:
-                    self.emit(Severity.ERROR, "E_DIRECT_NEEDS_CLAIM", f"Argument '{fqn}' must declare '- therefore: <Claim>'", just.span)
-                    return None, StepTraceNode("direct", step_id, None, "missing conclusion", False), True
+                    if decl.role != "undercut":
+                        self.emit(Severity.ERROR, "E_DIRECT_NEEDS_CLAIM", f"Argument '{fqn}' must declare '- therefore: <Claim>'", just.span)
+                        return None, StepTraceNode("direct", step_id, None, "missing conclusion", False), True
+                    out_claim = GroundClaim(
+                        f"<undercut:{fqn}>",
+                        (),
+                        False,
+                        f"<undercut:{fqn}>",
+                        f"<undercut:{fqn}>",
+                        decl.statement or f"Undercut by {fqn}",
+                    )
+                else:
+                    out_claim = expected_claim
                 if just.confidence is not None and not (0.0 <= just.confidence <= 1.0):
                     self.emit(Severity.ERROR, "E_INVALID_CONFIDENCE", f"Confidence on argument '{fqn}' must be in [0.0, 1.0]", just.span)
                 leaves: set[str] = set()
@@ -1319,7 +1330,7 @@ class Checker:
                 for fref in just.from_refs:
                     b = resolve_ref_in_env(fref, env, just.span)
                     if b is None:
-                        return None, StepTraceNode("direct", step_id, expected_claim.key, f"direct ({just.kind})", False), True
+                        return None, StepTraceNode("direct", step_id, out_claim.key, f"direct ({just.kind})", False), True
                     all_strict = all_strict and b.is_rule_strict
                     leaves |= b.leaves
                     used_claims |= b.used_claims
@@ -1349,7 +1360,7 @@ class Checker:
                 detail = f"because ({just.kind}) [{', '.join(sorted(used_claims | leaves))}]"
                 return (
                     Binding(
-                        claim=expected_claim,
+                        claim=out_claim,
                         is_rule_strict=all_strict,
                         leaves=leaves,
                         used_claims=used_claims,
@@ -1358,7 +1369,7 @@ class Checker:
                         holes=holes,
                         inline_assumptions=assumptions,
                     ),
-                    StepTraceNode("direct", step_id, expected_claim.key, detail, all_strict),
+                    StepTraceNode("direct", step_id, out_claim.key, detail, all_strict),
                     False,
                 )
 
@@ -1544,6 +1555,26 @@ class Checker:
 
             for idx, st in enumerate(stmts):
                 if concluded_explicitly:
+                    if isinstance(st, HoleStmt) and last_binding is not None:
+                        extra_hrec = HoleRecord(
+                            arg_fqn=fqn,
+                            step_name=f"_hole_{idx}",
+                            claim_key=expected_target.key if expected_target else None,
+                            description=st.description,
+                            span=st.span,
+                        )
+                        last_binding = Binding(
+                            claim=last_binding.claim,
+                            is_rule_strict=last_binding.is_rule_strict,
+                            leaves=set(last_binding.leaves),
+                            used_claims=set(last_binding.used_claims),
+                            used_args=set(last_binding.used_args),
+                            defeasible_steps=list(last_binding.defeasible_steps),
+                            holes=list(last_binding.holes) + [extra_hrec],
+                            inline_assumptions=set(last_binding.inline_assumptions),
+                        )
+                        trace.append(StepTraceNode("hole", None, expected_target.key if expected_target else None, f"hole: {st.description}", False))
+                        continue
                     self.emit(Severity.WARNING, "W_UNREACHABLE_STEP", "Statement after 'conclude' is unreachable", st.span)
                     continue
 

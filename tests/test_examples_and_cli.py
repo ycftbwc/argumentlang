@@ -162,6 +162,37 @@ This file evaluates whether to trigger immediate autoscaling.
             data = json.loads(proc.stdout)
             self.assertEqual(data["claims"]["Scale up now"]["verdict"], "DEFEATED")
 
+    def test_multi_premise_undercutter_and_multiple_todos(self) -> None:
+        doc = """# Multi-Premise Undercutter & Multiple TODOs
+
+## Claims
+
+- **P1** *(conceded)*: First supporting premise.
+- **P2** *(conceded)*: Second supporting premise.
+- **U1** *(conceded)*: First exception premise.
+- **U2** *(conceded)*: Second exception premise.
+- **Target**: Conclusion claim.
+
+### Argument: MainArg -> `Target`
+- `P1`
+- `P2`
+- TODO: First gap to verify
+- TODO: Second gap to verify
+
+### Undercutter: BreakMain (against `MainArg`)
+- `U1`
+- `U2`
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "multi.arg.md"
+            p.write_text(doc, encoding="utf-8")
+            proc = run_cli("check", str(p), "--strict-warnings", "--format", "json")
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            data = json.loads(proc.stdout)
+            self.assertFalse(data["has_errors"])
+            self.assertEqual(len(data["holes"]), 2)
+            self.assertEqual(data["claims"]["Target"]["verdict"], "INCOMPLETE")
+
 
 if __name__ == "__main__":
     unittest.main()
