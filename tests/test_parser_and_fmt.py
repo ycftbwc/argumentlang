@@ -177,6 +177,27 @@ Free Markdown narrative between arguments is completely fine.
         self.assertEqual(fmt1, fmt2)
         self.assertFalse(check_text(fmt1).has_errors)
 
+    def test_inline_source_with_commas_and_dates(self) -> None:
+        src = """# Source Commas
+
+- **FactA** *(empirical, 95%, source: Example Outlet, 2026-12-23, https://example.org/a)*: Claim A.
+- **FactB** _(empirical, 80%, source: Journal One https://example.org/1; Author 2025, Journal Two)_: Claim B.
+- **FactC** *(source: Author, 2024, 75%, empirical)*: Claim C.
+"""
+        checked = check_text(src)
+        self.assertFalse(checked.has_errors, checked.diagnostics)
+        self.assertEqual(
+            checked.premises["FactA"].source,
+            "Example Outlet, 2026-12-23, https://example.org/a",
+        )
+        self.assertEqual(
+            checked.premises["FactB"].source,
+            "Journal One https://example.org/1; Author 2025, Journal Two",
+        )
+        self.assertEqual(checked.premises["FactC"].status, "empirical")
+        self.assertAlmostEqual(checked.premises["FactC"].confidence or 0.0, 0.75)
+        self.assertEqual(checked.premises["FactC"].source, "Author, 2024")
+
     def test_canonical_hash_ignores_prose_comments_and_whitespace(self) -> None:
         s1 = """
 <!-- comment 1 -->

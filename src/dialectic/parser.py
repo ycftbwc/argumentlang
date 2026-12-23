@@ -1030,6 +1030,7 @@ class MarkdownParser:
         status: StatusKind | None = None
         confidence: float | None = None
         source: str | None = None
+        in_source = False
         parts = _split_top_level(paren_text, ",")
         for piece, off in parts:
             s = piece.strip()
@@ -1038,17 +1039,27 @@ class MarkdownParser:
             sl = s.lower()
             if sl in VALID_STATUSES:
                 status = sl  # type: ignore[assignment]
+                in_source = False
             elif sl.startswith("status:"):
                 sv = s.split(":", 1)[1].strip().lower()
                 if sv not in VALID_STATUSES:
                     raise self.err("E_PARSE_INVALID_STATUS", f"Unknown status '{sv}'", ln)
                 status = sv  # type: ignore[assignment]
+                in_source = False
             elif sl.startswith("source:"):
                 source = _strip_quotes(s.split(":", 1)[1].strip())
+                in_source = True
             elif sl.startswith("conf:") or sl.startswith("confidence:"):
                 confidence = _parse_confidence_val(s.split(":", 1)[1].strip(), self.file, ln.line_no, ln.col + off)
+                in_source = False
             elif re.match(r"^\d+(\.\d+)?%?$", s):
-                confidence = _parse_confidence_val(s, self.file, ln.line_no, ln.col + off)
+                if in_source and source is not None and not s.endswith("%") and float(s) > 1.0:
+                    source = f"{source}, {s}"
+                else:
+                    confidence = _parse_confidence_val(s, self.file, ln.line_no, ln.col + off)
+                    in_source = False
+            elif in_source and source is not None:
+                source = f"{source}, {_strip_quotes(s)}"
             else:
                 raise self.err(
                     "E_PARSE_UNKNOWN_META",
